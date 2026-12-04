@@ -123,10 +123,13 @@ final class NativeAllowListConcealer27 {
     ///
     /// Called at launch, before anything else, and at termination. If the list cannot be read,
     /// the record is kept for the next attempt.
-    func releaseAll() {
+    ///
+    /// - Returns: Whether every application Ice turned off is on again.
+    @discardableResult
+    func releaseAll() -> Bool {
         let recorded = Self.recorded
         guard !recorded.isEmpty else {
-            return
+            return true
         }
         do {
             let array = try Preferences.read()
@@ -136,9 +139,17 @@ final class NativeAllowListConcealer27 {
                 logger.notice("Allowed in the menu bar again: \(allowed.changed.sorted().joined(separator: " "), privacy: .public)")
             }
             Self.recorded = []
+            return true
         } catch {
             logger.error("Could not allow \(recorded.sorted().joined(separator: " "), privacy: .public) again: \(error, privacy: .public)")
+            return false
         }
+    }
+
+    /// The applications Ice has turned off and not yet turned back on, in this run or an
+    /// earlier one.
+    static var applicationsTurnedOff: Set<String> {
+        recorded
     }
 
     /// The applications Ice has turned off and not yet back on.

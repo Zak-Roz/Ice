@@ -3,6 +3,7 @@
 //  Ice
 //
 
+import AppKit
 import SwiftUI
 
 struct MenuBarLayoutSettingsPane: View {
@@ -22,6 +23,7 @@ struct MenuBarLayoutSettingsPane: View {
             IceForm(spacing: 20) {
                 header
                 if #available(macOS 27.0, *) {
+                    NativeAccessWarning(concealer: appState.concealer27)
                     StuckOverflowWarning(concealer: appState.concealer27)
                 }
                 layoutBars
@@ -118,6 +120,57 @@ struct MenuBarLayoutSettingsPane: View {
 
                 LayoutBar(imageCache: appState.imageCache, section: name)
             }
+        }
+    }
+}
+
+/// Tells the user which applications Ice switched off under "Allow in the Menu Bar" and can no
+/// longer switch back on, and the two ways to bring them back.
+///
+/// Without it, losing Full Disk Access looked like Ice losing items: they vanished from the bar,
+/// and dragging them to "Visible" did nothing (reported 2026-12-03).
+@available(macOS 27.0, *)
+struct NativeAccessWarning: View {
+    @ObservedObject var concealer: Concealer27
+
+    var body: some View {
+        if !concealer.applicationsLeftOff.isEmpty {
+            IceSection {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Ice cannot bring some apps back to the menu bar.")
+                            .font(.headline)
+                        Text("Ice hid them by switching them off under Allow in the Menu Bar, and it has since lost Full Disk Access, which it needs to switch them back on. They stay off the menu bar, in any section, until Ice has the access again or you switch them on in System Settings.")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(concealer.applicationsLeftOff.joined(separator: ", "))
+                            .font(.system(size: 12, weight: .semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 4)
+                    }
+                    HStack(spacing: 8) {
+                        Button("Open Full Disk Access") {
+                            NativeAccessWarning.open("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+                        }
+                        Button("Open Menu Bar Settings") {
+                            NativeAccessWarning.open("x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")
+                        }
+                    }
+                    Text("If Ice is already on in Full Disk Access, remove it with − and add it again. When System Settings offers to quit and reopen Ice, accept.")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(15)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    static func open(_ string: String) {
+        if let url = URL(string: string) {
+            NSWorkspace.shared.open(url)
         }
     }
 }

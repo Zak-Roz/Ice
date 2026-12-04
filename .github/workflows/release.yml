@@ -309,6 +309,9 @@ jobs:
               Ice needs Accessibility and Screen Recording. If you used another
               build of Ice before, remove its entries there first, then grant
               them again; later updates keep them.
+
+              On macOS 27, Ice also needs Full Disk Access to hide apps with
+              macOS's own "Allow in the Menu Bar" switches.
             CAVEATS
           end
           EOF

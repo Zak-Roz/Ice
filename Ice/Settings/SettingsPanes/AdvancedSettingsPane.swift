@@ -39,7 +39,9 @@ struct AdvancedSettingsPane: View {
             if #available(macOS 27.0, *) {
                 IceSection("Hiding on macOS 27") {
                     macOS27HidingMethod
+                    NativeAccessNote(concealer: appState.concealer27, settings: settings)
                 }
+                NativeAccessWarning(concealer: appState.concealer27)
                 // The native method leaves macOS's own indicators on the bar, so Ice's are only
                 // offered with assessment mode, which takes them away.
                 if settings.macOS27HidingMethod == .assessmentMode {
@@ -188,23 +190,61 @@ struct AdvancedSettingsPane: View {
     @ViewBuilder
     private var allPermissions: some View {
         ForEach(appState.permissions.allPermissions) { permission in
-            LabeledContent {
-                if permission.hasPermission {
-                    Label {
-                        Text("Permission Granted")
-                    } icon: {
-                        Image(systemName: "checkmark.circle")
-                            .foregroundStyle(.green)
-                    }
-                } else {
-                    Button("Grant Permission") {
-                        permission.performRequest()
-                    }
+            PermissionRow(permission: permission)
+        }
+    }
+}
+
+/// A permission and whether Ice has it.
+///
+/// Observed on its own, so a permission Ice checks again after launch, such as Full Disk Access,
+/// shows its current state rather than the one it had when the pane was drawn.
+private struct PermissionRow: View {
+    @ObservedObject var permission: Permission
+
+    var body: some View {
+        LabeledContent {
+            if permission.hasPermission {
+                Label {
+                    Text("Permission Granted")
+                } icon: {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundStyle(.green)
                 }
-            } label: {
-                Text(permission.title)
+            } else {
+                Button("Grant Permission") {
+                    permission.performRequest()
+                }
             }
-            .frame(height: 22)
+        } label: {
+            Text(permission.title)
+        }
+        .frame(height: 22)
+    }
+}
+
+/// Says that the native method is waiting for Full Disk Access, while it is chosen and Ice
+/// cannot reach the switches, so the fallback to assessment mode is not a silent one.
+@available(macOS 27.0, *)
+private struct NativeAccessNote: View {
+    @ObservedObject var concealer: Concealer27
+    @ObservedObject var settings: AdvancedSettings
+
+    var body: some View {
+        if settings.macOS27HidingMethod == .nativeAllowList, !concealer.hasNativeAccess {
+            VStack(alignment: .leading, spacing: 6) {
+                Label {
+                    Text("Ice needs Full Disk Access to reach the Allow in the Menu Bar switches. Until it has it, items are hidden through assessment mode.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.yellow)
+                }
+                .font(.system(size: 12, weight: .medium))
+                Button("Open Full Disk Access") {
+                    NativeAccessWarning.open("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+                }
+            }
         }
     }
 }

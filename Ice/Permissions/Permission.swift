@@ -107,6 +107,15 @@ class Permission: ObservableObject, Identifiable {
         }
     }
 
+    /// Checks the permission again, for callers that learn of a change once the regular
+    /// checks have stopped.
+    func refresh() {
+        let hasPermission = check()
+        if self.hasPermission != hasPermission {
+            self.hasPermission = hasPermission
+        }
+    }
+
     /// Stops running the permission check.
     func stopCheck() {
         timerCancellable?.cancel()
@@ -134,6 +143,34 @@ final class AccessibilityPermission: Permission {
             request: {
                 AXHelpers.isProcessTrusted(prompt: true)
             }
+        )
+    }
+}
+
+// MARK: - FullDiskAccessPermission
+
+/// Full Disk Access, which macOS 27 asks of any application that reads or writes the "Allow in
+/// the Menu Bar" switches: they live in Control Center's group container, and no narrower
+/// permission reaches it. Without it Ice hides items through assessment mode instead.
+///
+/// macOS offers no prompt for it, so the request only opens the settings pane. A running
+/// application often gains the access only once it is relaunched; System Settings offers to
+/// quit and reopen it.
+@available(macOS 27.0, *)
+final class FullDiskAccessPermission: Permission {
+    init() {
+        super.init(
+            title: "Full Disk Access",
+            details: [
+                "Hide apps with macOS's own Allow in the Menu Bar switches.",
+                "Switch those apps back on when they should show again.",
+            ],
+            isRequired: false,
+            settingsURL: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"),
+            check: {
+                NativeAllowListConcealer27.isAvailable
+            },
+            request: {}
         )
     }
 }

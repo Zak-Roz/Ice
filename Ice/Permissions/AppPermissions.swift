@@ -32,6 +32,9 @@ final class AppPermissions: ObservableObject {
     /// The permission for Screen Recording features.
     let screenRecording = ScreenRecordingPermission()
 
+    /// The permission to reach the "Allow in the Menu Bar" switches, on macOS 27 and later.
+    let fullDiskAccess: Permission? = if #available(macOS 27.0, *) { FullDiskAccessPermission() } else { nil }
+
     /// The state of the app's granted permissions.
     @Published private(set) var permissionsState: PermissionsState = .missing
 
@@ -40,7 +43,7 @@ final class AppPermissions: ObservableObject {
 
     /// The permissions required for full app functionality.
     var allPermissions: [Permission] {
-        [accessibility, screenRecording]
+        [accessibility, screenRecording] + [fullDiskAccess].compactMap { $0 }
     }
 
     /// The permissions required for basic app functionality.

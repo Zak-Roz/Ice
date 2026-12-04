@@ -47,10 +47,11 @@ Releases are signed with this fork's own certificate but are **not notarized** b
 the first launch. Open **System Settings › Privacy & Security** and click **Open Anyway** next to the
 message about Ice.
 
-Ice needs **Accessibility** and **Screen Recording**. If you ran another build of Ice before, remove its
-entries from both lists (select it and click **−**) and grant them again: macOS keeps a grant for the exact
-signature it was given to, and a switch left over from another build looks on but does nothing. Updates of
-this build keep the grants, because every release is signed with the same certificate.
+Ice needs **Accessibility** and **Screen Recording**, and on macOS 27 also **Full Disk Access** (see below).
+If you ran another build of Ice before, remove its entries from these lists (select it and click **−**) and
+grant them again: macOS keeps a grant for the exact signature it was given to, and a switch left over from
+another build looks on but does nothing. Updates of this build keep the grants, because every release is
+signed with the same certificate.
 
 ### Updates
 
@@ -67,6 +68,10 @@ longer works. On macOS 27 this build:
   quits, and again the next time it starts if it was killed. If you remove Ice while it is not running,
   start it once and quit it, or turn the switches back on in System Settings. Settings › Advanced offers a
   second method that hides items through MenuBarAgent instead.
+- **Needs Full Disk Access for those switches.** They live in Control Center's own data, which macOS opens
+  to other apps only with Full Disk Access; Ice reads and writes nothing else there. Without it, Ice hides
+  items through MenuBarAgent's assessment mode. If Ice loses the access while apps are switched off, it says
+  which ones in Settings › Menu Bar Layout, since it cannot switch them back on until the access returns.
 - **Arranges sections per application**: an application with several items keeps them together. The order
   of items within a section follows the menu bar; ⌘-drag them there to reorder.
 - **Shows the Ice Bar** with pictures of the hidden items taken from the menu bar, which needs Screen

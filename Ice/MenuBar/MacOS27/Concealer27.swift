@@ -38,9 +38,29 @@ final class Concealer27: ObservableObject {
     /// Whether the native switch can be read and written, checked once at setup.
     private var nativeIsAvailable = false
 
-    /// Set when the native switch failed in a way that will not mend itself in this run, so
-    /// concealment falls back to assessment mode rather than leave everything shown.
+    /// Set when the native switch failed in a way that will not mend itself on its own, so
+    /// concealment falls back to assessment mode rather than leave everything shown. Cleared
+    /// when the switch can be read again (see ``refreshNativeAccess()``).
     private var nativeFailed = false
+
+    /// Whether MenuBarAgent's list of switches can be read right now.
+    ///
+    /// The list lives in Control Center's group container, which macOS opens to Ice only with
+    /// Full Disk Access. The access can go away while Ice runs: on 2026-12-02 it did, with no
+    /// update and no restart, and every write after that failed (see ``applicationsLeftOff``).
+    @Published private(set) var hasNativeAccess = true
+
+    /// The applications Ice turned off under "Allow in the Menu Bar" and cannot turn back on,
+    /// by name, because it can no longer reach the switches.
+    ///
+    /// They stay off the bar whatever section they are in, and moving one to "Visible" changes
+    /// nothing, which is how this was found: the items simply vanished, with nothing on screen
+    /// to say why (reported 2026-12-03, thirteen applications off for a day). Settings shows them,
+    /// with the two ways to bring them back.
+    @Published private(set) var applicationsLeftOff = [String]()
+
+    /// Reads the switches again while Ice cannot reach them, so it notices the access coming back.
+    private var accessCheckTimer: Timer?
 
     /// The method in force since the last ``update()``.
     private var backend = Backend.assessment {
@@ -171,6 +191,7 @@ final class Concealer27: ObservableObject {
         if !nativeIsAvailable {
             logger.notice("The native Allow in the Menu Bar switch cannot be read, so assessment mode is used")
         }
+        refreshNativeAccess()
         guard nativeIsAvailable || MenuBarAssessmentAssertion27.isAvailable else {
             logger.error("Neither the native switch nor MenuBarClientCore assertions are available, so items will not be hidden")
             return
@@ -268,6 +289,8 @@ final class Concealer27: ObservableObject {
                     self.logger.notice("Hiding method changed to \(method.rawValue, privacy: .public)")
                     // A lift in progress belongs to assessment mode; the new method starts clean.
                     self.suspendedUntil = nil
+                    // Choosing the native method is the moment to find out whether Ice can use it.
+                    self.refreshNativeAccess()
                     self.update()
                 }
             }
@@ -356,13 +379,16 @@ final class Concealer27: ObservableObject {
                     switch error as? NativeAllowListConcealer27.Failure {
                     case .unavailable, .unreadable:
                         self?.nativeFailed = true
+                        self?.refreshNativeAccess()
                         self?.update()
                     default:
                         break
                     }
                 }
             case .assessment:
-                native.releaseAll()
+                if !native.releaseAll() {
+                    self?.refreshNativeAccess()
+                }
                 do {
                     try await controller.apply(target: target, running: running)
                 } catch {
@@ -1153,6 +1179,64 @@ final class Concealer27: ObservableObject {
     }
 
     // MARK: Private
+
+    /// Reads the switches again, publishes what Ice cannot reach, and goes back to the native
+    /// method if it was given up only because the switches could not be read.
+    ///
+    /// Called at setup, when the native method fails or the hiding method changes, and every
+    /// few seconds for as long as the switches are out of reach while they matter: while the
+    /// native method is chosen, or while applications Ice turned off are still off.
+    private func refreshNativeAccess() {
+        let readable = NativeAllowListConcealer27.isAvailable
+        let regained = readable && !hasNativeAccess
+        if hasNativeAccess != readable {
+            hasNativeAccess = readable
+            if readable {
+                logger.notice("The native Allow in the Menu Bar switch can be read again")
+            } else {
+                logger.warning("The native Allow in the Menu Bar switch can no longer be read; Ice needs Full Disk Access")
+            }
+        }
+        let leftOff = readable ? [] : NativeAllowListConcealer27.applicationsTurnedOff
+            .map(Self.applicationName(for:))
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if applicationsLeftOff != leftOff {
+            applicationsLeftOff = leftOff
+        }
+        appState?.permissions.fullDiskAccess?.refresh()
+
+        let needsWatching = !readable && (
+            appState?.settings.advanced.macOS27HidingMethod == .nativeAllowList
+                || !NativeAllowListConcealer27.applicationsTurnedOff.isEmpty
+        )
+        if needsWatching, accessCheckTimer == nil {
+            accessCheckTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refreshNativeAccess()
+                }
+            }
+        } else if !needsWatching, let timer = accessCheckTimer {
+            timer.invalidate()
+            accessCheckTimer = nil
+        }
+
+        // Back in reach: the native method is usable again if it was chosen, and either way the
+        // applications Ice left off can be turned back on, which the next update does.
+        if regained || (readable && (!nativeIsAvailable || nativeFailed)) {
+            nativeIsAvailable = true
+            nativeFailed = false
+            update()
+        }
+    }
+
+    /// The name of the installed application with the given bundle identifier, or the
+    /// identifier itself if there is none.
+    private static func applicationName(for bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return bundleID
+        }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
 
     private func revealState(_ appState: AppState) -> RevealState27 {
         // The layout window does not reveal anything. It did, so that every item could be
